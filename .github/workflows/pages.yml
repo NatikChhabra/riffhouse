@@ -16,8 +16,6 @@ on:
   schedule:
     # Mondays 09:05 UTC: the new tone of the week goes out.
     - cron: '5 9 * * 1'
-    # Every day, so the dev log picks up changes that did not touch the site.
-    - cron: '30 15 * * *'
   # A new release: only the check below runs, and says if the site is behind it.
   release:
     types: [published]
@@ -54,7 +52,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
@@ -80,7 +78,15 @@ jobs:
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site
+      # GitHub sometimes does not list the artifact uploaded a second earlier ("No artifacts named github-pages"),
+      # so a failed deploy waits and tries once more. Only a second failure turns the run red.
       - id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - if: steps.deployment.outcome == 'failure'
+        run: sleep 45
+      - id: retry
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
       # IndexNow: tells Bing and the search engines that share its list which pages to read again. ChatGPT and
       # Copilot search through Bing. The key is public by design: it is the file site/<key>.txt. Never fails the publish.
